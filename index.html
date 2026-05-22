@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Bank Dashboard · DEMO · FX Edition</title>
+
+  <!-- =====================================================================
+       LIBRERIE CDN
+       ===================================================================== -->
+  <!-- Tailwind: utility CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- ECharts: charting -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <!-- SheetJS per upload Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- pdf.js per parsing PDF -->
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    }
+  </script>
+
+  <!-- =====================================================================
+       FONT + TAILWIND THEME EXTEND
+       ===================================================================== -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
+          colors: {
+            // Palette Intesa Sanpaolo CIB - verde primario (mantenuto per accenti/dati)
+            intesa: {
+              50:  "#E8F2EC",
+              100: "#C9E0D2",
+              200: "#9DC8AC",
+              300: "#6FAE85",
+              400: "#3F955E",
+              500: "#1D7D44",
+              600: "#006D3F",
+              700: "#005931",
+              800: "#00432A",
+              900: "#002F1D",
+            },
+            // Blu Intesa Sanpaolo Corporate per chrome / sfondo
+            ispblue: {
+              50:  "#E8EFF6",
+              100: "#C7D8E8",
+              200: "#94B3CF",
+              300: "#5E8DB4",
+              400: "#33709E",
+              500: "#0A5589",
+              600: "#003D7C", // primario blu ISP
+              700: "#00316A",
+              800: "#002553",
+              900: "#001A3D",
+            },
+            ink: {
+              50:  "#F5F7F9",
+              100: "#E5E8ED",
+              200: "#C7CCD6",
+              300: "#A1A8B7",
+              400: "#6B7385",
+              500: "#444B5C",
+              600: "#2A3142",
+              700: "#1A2030",
+              800: "#0F1421",
+              900: "#070A12",
+            },
+            gold: { 500: "#C4A572", 600: "#A88955" },
+          },
+          boxShadow: {
+            soft: "0 1px 2px rgba(15,20,33,.06), 0 4px 12px rgba(15,20,33,.06)",
+            card: "0 2px 4px rgba(15,20,33,.04), 0 12px 24px rgba(15,20,33,.06)",
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- =====================================================================
+       CUSTOM CSS
+       ===================================================================== -->
+  <style>
+    html, body { font-family: Inter, system-ui, sans-serif; }
+    body {
+      background: linear-gradient(180deg, #E8EFF6 0%, #F5F7FB 220px);
+      color: #1A2030;
+      min-height: 100vh;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* ===== LAYOUT SHELL: sidebar + topbar + content ===== */
+    .shell {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      grid-template-rows: 56px 1fr;
+      grid-template-areas:
+        "sidebar topbar"
+        "sidebar content";
+      min-height: 100vh;
+      transition: grid-template-columns .25s ease;
+    }
+    .shell.collapsed { grid-template-columns: 64px 1fr; }
+
+    .topbar {
+      grid-area: topbar;
+      background: linear-gradient(90deg, #003D7C 0%, #00316A 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      box-shadow: 0 2px 8px rgba(0,30,80,.15);
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      gap: 14px;
+    }
+    .topbar-spacer { flex: 1; }
+
+    .sidebar {
+      grid-area: sidebar;
+      background: linear-gradient(180deg, #003D7C 0%, #00316A 60%, #002553 100%);
+      color: #fff;
+      padding: 0;
+      box-shadow: 2px 0 12px rgba(0,30,80,.2);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 30;
+      transition: width .25s ease;
+    }
+    .sidebar-header {
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+      min-height: 56px;
+    }
+    .sidebar-logo {
+      width: 36px;
+      height: 36px;
+      flex-shrink: 0;
+      background: #fff;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #003D7C;
+      font-size: 11px;
+      letter-spacing: .03em;
+      box-shadow: 0 2px 6px rgba(0,0,0,.18);
+      position: relative;
+    }
+    .sidebar-logo::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 5px;
+      width: 18px;
+      height: 18px;
+      background: #003D7C;
+      clip-path: polygon(20% 0, 80% 0, 100% 20%, 100% 80%, 80% 100%, 20% 100%, 0 80%, 0 20%);
+      opacity: .15;
+    }
+    .sidebar-title-block { line-height: 1.15; overflow: hidden; }
+    .sidebar-title { font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .sidebar-subtitle { font-size: 10px; opacity: .7; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+
+    .shell.collapsed .sidebar-title-block,
+    .shell.collapsed .nav-label,
+    .shell.collapsed .sidebar-footer { display: none; }
+    .shell.collapsed .nav-item { justify-content: center; padding: 12px 0; }
+    .shell.collapsed .nav-item .nav-num { margin: 0; }
+
+    .sidebar-toggle {
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.15);
+      color: #fff;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background .15s ease;
+    }
+    .sidebar-toggle:hover { background: rgba(255,255,255,.15); }
+
+    .nav-list {
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background .15s ease, transform .15s ease;
+      color: rgba(255,255,255,.85);
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .nav-item.active {
+      background: linear-gradient(90deg, rgba(196,165,114,.25), rgba(196,165,114,.05));
+      color: #fff;
+      box-shadow: inset 3px 0 0 #C4A572;
+    }
+    .nav-num {
+      width: 22px; height: 22px; flex-shrink: 0;
+      border-radius: 6px;
+      background: rgba(255,255,255,.12);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700;
+    }
+    .nav-item.active .nav-num {
+      background: #C4A572;
+      color: #00316A;
+    }
+    .nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 14px 18px;
+      font-size: 10px;
+      color: rgba(255,255,255,.5);
+      border-top: 1px solid rgba(255,255,255,.08);
+    }
+
+    .main-content { grid-area: content; padding: 24px 28px; max-width: 1700px; }
+
+    /* Search icon button (lente al posto del Random) */
+    .btn-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #003D7C, #00316A);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease;
+      box-shadow: 0 2px 6px rgba(0,61,124,.25);
+      flex-shrink: 0;
+    }
+    .btn-icon:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,61,124,.35); }
+    .btn-icon svg { width: 18px; height: 18px; }
+
+    /* Mobile responsive: sidebar diventa overlay */
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; grid-template-areas: "topbar" "content"; }
+      .sidebar {
+        position: fixed; left: 0; top: 0; width: 250px;
+        transform: translateX(-100%);
+        height: 100vh;
+        transition: transform .25s ease;
+      }
+      .sidebar.mobile-open { transform: translateX(0); }
+    }
+
+    /* Tab content - rimuovo lo stile vecchio tab-btn */
+    .tab-btn { display: none; }
+
+    /* KPI Card */
+    .kpi-card {
+      background: linear-gradient(135deg, #ffffff 0%, #fbfcfd 100%);
+      border: 1px solid #E5E8ED;
+      border-radius: 14px;
+      padding: 16px 18px;
+      transition: transform .15s ease, box-shadow .15s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,109,63,.08); }
+    .kpi-card::before {
+      content: ""; position: absolute; top: 0; left: 0; width: 4px; height: 100%;
+      background: linear-gradient(180deg, #006D3F, #00432A);
+      border-top-left-radius: 14px; border-bottom-left-radius: 14px;
+    }
+    .kpi-card.accent::before { background: linear-gradient(180deg, #C4A572, #A88955); }
+    .kpi-card.warn::before  { background: linear-gradient(180deg, #F59E0B, #B45309); }
+    .kpi-card.danger::before{ background: linear-gradient(180deg, #DC2626, #991B1B); }
+    .kpi-card.info::before  { background: linear-gradient(180deg, #2563EB, #1D4ED8); }
+
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color:#6B7385; font-weight:600;}
+    .kpi-value { font-size: 22px; font-weight: 700; color:#0F1421; line-height: 1.15; }
+    .kpi-sub { font-size: 11px; color:#6B7385; margin-top: 2px; }
+
+    /* Card generica */
+    .panel {
+      background: #fff;
+      border-radius: 16px;
+      border: 1px solid #E5E8ED;
+      box-shadow: 0 1px 2px rgba(15,20,33,.04), 0 8px 24px rgba(15,20,33,.04);
+    }
+    .panel-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid #E5E8ED;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-title { font-weight: 700; font-size: 14px; color: #1A2030; }
+    .panel-sub { font-size: 12px; color: #6B7385; }
+
+    /* Tabelle */
+    .tbl { width: 100%; font-size: 13px; }
+    .tbl thead th {
+      background:#F5F7F9; color:#444B5C; font-weight:600; text-align:left;
+      padding:10px 12px; border-bottom:1px solid #E5E8ED;
+      position:sticky; top:0; z-index:1;
+      font-size: 11px; text-transform: uppercase; letter-spacing:.03em;
+    }
+    .tbl tbody td { padding: 10px 12px; border-bottom: 1px solid #F0F2F5; }
+    .tbl tbody tr:hover td { background:#FAFBFC; }
+    .tbl tbody tr:last-child td { border-bottom:0; }
+
+    /* Badges */
+    .badge { display:inline-flex; align-items:center; gap:4px;
+      padding: 2px 8px; border-radius: 999px; font-size:11px; font-weight:600; }
+    .badge-green  { background:#E8F5EE; color:#006D3F; }
+    .badge-amber  { background:#FEF3C7; color:#92400E; }
+    .badge-red    { background:#FEE2E2; color:#991B1B; }
+    .badge-blue   { background:#DBEAFE; color:#1E40AF; }
+    .badge-grey   { background:#E5E8ED; color:#444B5C; }
+    .badge-gold   { background:#FBF1DD; color:#7A5A23; }
+
+    /* Priority colors */
+    .prio-alta   { color:#DC2626; background:#FEE2E2; }
+    .prio-media  { color:#B45309; background:#FEF3C7; }
+    .prio-bassa  { color:#1E40AF; background:#DBEAFE; }
+
+    /* Input */
+    .input {
+      width: 100%; padding: 10px 12px; border: 1px solid #C7CCD6;
+      border-radius: 10px; font-size: 14px; background:#fff;
+      transition: all .15s;
+    }
+    .input:focus { outline:none; border-color:#006D3F; box-shadow: 0 0 0 3px rgba(0,109,63,.12); }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #006D3F, #005931); color:#fff;
+      padding: 9px 18px; border-radius: 10px; font-weight: 600; font-size: 13px;
+      transition: all .15s; cursor: pointer; border: none;
+    }
+    .btn-primary:hover { background: linear-gradient(180deg, #005931, #00432A); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+    .btn-secondary {
+      background:#fff; color:#006D3F; border:1px solid #006D3F;
+      padding: 9px 18px; border-radius:10px; font-weight:600; font-size:13px;
+      cursor:pointer; transition: all .15s;
+    }
+    .btn-secondary:hover { background:#E8F5EE; }
+    .btn-ghost {
+      background:transparent; color:#444B5C; padding:6px 10px; border-radius:8px;
+      font-size:13px; cursor:pointer;
+    }
+    .btn-ghost:hover { background:#F0F2F5; }
+
+    /* Autocomplete dropdown */
+    .ac-list {
+      max-height: 280px; overflow-y: auto; background:#fff;
+      border:1px solid #C7CCD6; border-radius:10px; box-shadow: 0 8px 24px rgba(15,20,33,.10);
+      position: absolute; z-index: 30; width: 100%; margin-top:4px;
+    }
+    .ac-item { padding:8px 12px; cursor:pointer; font-size:13px; border-bottom:1px solid #F0F2F5; }
+    .ac-item:hover, .ac-item.highlight { background:#E8F5EE; color:#006D3F; }
+    .ac-item:last-child { border-bottom:0; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 10px; height:10px; }
+    ::-webkit-scrollbar-track { background:#F5F7F9; }
+    ::-webkit-scrollbar-thumb { background:#C7CCD6; border-radius:6px; }
+    ::-webkit-scrollbar-thumb:hover { background:#A1A8B7; }
+
+    /* Skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, #E5E8ED 25%, #F0F2F5 50%, #E5E8ED 75%);
+      background-size: 200% 100%;
+      animation: skel 1.4s infinite;
+      border-radius:8px;
+    }
+    @keyframes skel {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Chat bubble */
+    .chat-bubble {
+      max-width: 88%; padding: 10px 14px; border-radius: 14px; font-size:13.5px;
+      line-height: 1.45; word-wrap: break-word; white-space: pre-wrap;
+    }
+    .chat-user { background: linear-gradient(180deg,#006D3F,#005931); color:#fff; align-self:flex-end;
+      border-bottom-right-radius:4px; }
+    .chat-bot  { background: #F0F2F5; color:#1A2030; align-self:flex-start;
+      border-bottom-left-radius:4px; }
+
+    /* Fade in */
+    .fade-in { animation: fade .25s ease-out; }
+    @keyframes fade { from { opacity:0; transform: translateY(4px); } to { opacity:1; transform:none; } }
+
+    /* Banner sticky alert */
+    .notice {
+      padding: 10px 14px; border-radius: 10px; font-size: 13px;
+      display: flex; align-items: flex-start; gap: 10px;
+    }
+    .notice-info { background:#EFF6FF; color:#1E40AF; border:1px solid #BFDBFE; }
+    .notice-warn { background:#FEF3C7; color:#92400E; border:1px solid #FDE68A; }
+    .notice-err  { background:#FEE2E2; color:#991B1B; border:1px solid #FECACA; }
+    .notice-ok   { background:#E8F5EE; color:#006D3F; border:1px solid #C9E0D2; }
+
+    /* =================================================================
+       Info modal + info icons
+       ================================================================= */
+    [data-info-id] { cursor: pointer; }
+    .kpi-card[data-info-id]::after {
+      content: "i";
+      position: absolute; top: 6px; right: 8px;
+      font-family: Georgia, serif; font-style: italic; font-weight: 700;
+      font-size: 11px; line-height: 16px; text-align: center;
+      width: 16px; height: 16px;
+      color: #6B7385; background: #F0F2F5; border-radius: 50%;
+      transition: all .15s ease; pointer-events: none;
+      opacity: .85;
+    }
+    .kpi-card[data-info-id]:hover::after {
+      background: #006D3F; color: #fff; opacity: 1; transform: scale(1.05);
+    }
+    .info-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #F0F2F5; color: #6B7385;
+      font-family: Georgia, serif; font-style: italic; font-weight: 700;
+      font-size: 12px; line-height: 1; cursor: pointer;
+      transition: all .15s ease; border: 1px solid transparent;
+      flex-shrink: 0;
+    }
+    .info-icon:hover {
+      background: #006D3F; color: #fff; border-color: #006D3F; transform: scale(1.06);
+    }
+    .info-icon-sm { width: 16px; height: 16px; font-size: 10px; }
+
+    /* Modal */
+    .info-modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15,20,33, .55);
+      backdrop-filter: blur(2px);
+      z-index: 90;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      opacity: 0; pointer-events: none;
+      transition: opacity .2s ease;
+    }
+    .info-modal-backdrop.open {
+      opacity: 1; pointer-events: all;
+    }
+    .info-modal {
+      background: #fff;
+      border-radius: 18px;
+      max-width: 620px; width: 100%;
+      max-height: 90vh;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(15,20,33,.30);
+      display: flex; flex-direction: column;
+      transform: translateY(8px) scale(.985);
+      transition: transform .25s cubic-bezier(.16,1,.3,1);
+    }
+    .info-modal-backdrop.open .info-modal { transform: none; }
+    .info-modal-header {
+      padding: 18px 22px; border-bottom: 1px solid #E5E8ED;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      background: linear-gradient(135deg, #F8FAF9 0%, #FFFFFF 100%);
+    }
+    .info-modal-eyebrow {
+      font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+      color: #006D3F; font-weight: 700; margin-bottom: 4px;
+    }
+    .info-modal-title { font-size: 18px; font-weight: 700; color: #0F1421; line-height: 1.3; }
+    .info-modal-close {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: #F0F2F5; color: #444B5C;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; line-height: 1; cursor: pointer;
+      transition: all .15s ease; border: none;
+    }
+    .info-modal-close:hover { background: #DC2626; color: #fff; }
+    .info-modal-body {
+      padding: 18px 22px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .info-section { margin-bottom: 14px; }
+    .info-section:last-child { margin-bottom: 0; }
+    .info-section h4 {
+      font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+      color: #6B7385; font-weight: 700; margin-bottom: 6px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .info-section h4::before {
+      content: ""; width: 4px; height: 4px; border-radius: 50%; background: #006D3F;
+    }
+    .info-section p { font-size: 13.5px; line-height: 1.55; color: #1A2030; }
+    .info-section pre {
+      background: #F5F7F9; border: 1px solid #E5E8ED;
+      border-radius: 8px; padding: 10px 12px;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12.5px; color: #00432A; white-space: pre-wrap; word-wrap: break-word;
+    }
+    .info-section ul, .info-section ol {
+      padding-left: 18px; font-size: 13.5px; line-height: 1.55; color: #1A2030;
+    }
+    .info-section ul li { list-style: disc; margin-bottom: 3px; }
+    .info-section ol li { list-style: decimal; margin-bottom: 3px; }
+    .info-tag {
+      display: inline-block; background: #E8F5EE; color: #006D3F;
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      margin: 2px 4px 2px 0;
+    }
+
+    /* Curva concentrazione: callout sotto al grafico */
+    .conc-narrative {
+      padding: 12px 16px; margin: 0 16px 14px 16px;
+      border-radius: 10px; font-size: 13px; line-height: 1.45;
+      border: 1px solid #E5E8ED;
+    }
+    .conc-narrative.high   { background:#FEE2E2; border-color:#FECACA; color:#7F1D1D; }
+    .conc-narrative.medium { background:#FEF3C7; border-color:#FDE68A; color:#78350F; }
+    .conc-narrative.low    { background:#E8F5EE; border-color:#C9E0D2; color:#005931; }
+    .conc-narrative b { font-weight: 700; }
+
+    /* Chat improvements */
+    .typing-dots span {
+      display:inline-block; width:6px; height:6px; border-radius:50%; background:#6B7385;
+      margin: 0 2px; animation: tdot 1.2s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: .2s; }
+    .typing-dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes tdot {
+      0%, 100% { transform: translateY(0); opacity: .4; }
+      50% { transform: translateY(-3px); opacity: 1; }
+    }
+    .chat-reset-btn {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      color: #6B7385; background: transparent; border: 1px solid #E5E8ED;
+      cursor: pointer; transition: all .15s;
+    }
+    .chat-reset-btn:hover { background:#FEE2E2; color:#991B1B; border-color:#FECACA; }
+    .chat-reply-block {
+      margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(0,0,0,.10);
+    }
+    .chat-bot .chat-reply-block:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+    .chat-bot strong.chat-label {
+      display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+      color: #006D3F; margin-bottom: 2px; font-weight: 700;
+    }
+    .chat-bot ul { padding-left: 18px; margin-top: 4px; }
+    .chat-bot ul li { list-style: disc; margin-bottom: 2px; font-size: 13px; line-height: 1.4; }
+    .missing-data-pill {
+      display: inline-block; background: #FEF3C7; color: #92400E;
+      padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
+      margin-left: 4px; border: 1px solid #FDE68A;
+    }
+
+    .opp-card {
+      border: 1px solid #E5E8ED; border-radius: 14px; padding: 16px; background: #fff;
+      transition: all .15s ease;
+    }
+    .opp-card:hover { border-color:#006D3F; box-shadow: 0 4px 14px rgba(0,109,63,.08); }
+    .opp-card .opp-title { font-weight:700; font-size:14px; color:#0F1421; }
+    .opp-card .opp-label { font-size: 11px; color:#6B7385; text-transform: uppercase; letter-spacing:.04em; font-weight:600; }
+
+    /* Hero strategy panel */
+    .strategy-card {
+      background: linear-gradient(135deg, #00432A 0%, #006D3F 65%, #1D7D44 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .strategy-card.updated {
+      background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 65%, #3B82F6 100%);
+    }
+  </style>
+</head>
+
+<body class="min-h-screen">
+
+  <!-- ====================================================================
+       SHELL: SIDEBAR (sx) + TOPBAR + CONTENT
+       ==================================================================== -->
+  <div class="shell" id="app-shell">
+
+    <!-- SIDEBAR (menù a scomparsa con tab) -->
+    <aside class="sidebar" id="app-sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-logo" title="Bank Dashboard">BD</div>
+        <div class="sidebar-title-block">
+          <div class="sidebar-title">Bank Dashboard</div>
+          <div class="sidebar-subtitle">RM Cockpit · DEMO</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="tab-nav" role="tablist">
+        <button class="nav-item active" data-tab="t1" role="tab" aria-selected="true">
+          <span class="nav-num">1</span>
+          <span class="nav-label">Portafoglio Gestore</span>
+        </button>
+        <button class="nav-item" data-tab="t4" role="tab" aria-selected="false">
+          <span class="nav-num">2</span>
+          <span class="nav-label">Suggerimenti Portafoglio &amp; Agent</span>
+        </button>
+        <button class="nav-item" data-tab="t2" role="tab" aria-selected="false">
+          <span class="nav-num">3</span>
+          <span class="nav-label">Cash Flow / Estratto Conto</span>
+        </button>
+        <button class="nav-item" data-tab="t3" role="tab" aria-selected="false">
+          <span class="nav-num">4</span>
+          <span class="nav-label">Suggerimenti Cliente &amp; Agent</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div>Dashboard FX · v2026.05</div>
+        <div style="margin-top:4px;">Prototipo demo</div>
+      </div>
+    </aside>
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" title="Apri/chiudi menu" aria-label="Apri o chiudi menu laterale">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="6" x2="20" y2="6"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="18" x2="20" y2="18"/>
+        </svg>
+      </button>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div style="font-size:14px; font-weight:700; letter-spacing:.02em;">Bank Dashboard</div>
+        <span style="opacity:.5;">·</span>
+        <div style="font-size:12px; opacity:.85;">RM Cockpit FX</div>
+        <span title="Demo environment"
+              style="margin-left:8px; padding:3px 9px; border-radius:999px;
+                     background:#F59E0B; color:#1F2937; font-size:11px;
+                     font-weight:800; letter-spacing:.04em; text-transform:uppercase;
+                     border:1px solid rgba(0,0,0,.1);">
+          DEMO
+        </span>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div style="text-align:right; line-height:1.15;">
+        <div style="font-size:10px; opacity:.7; text-transform:uppercase; letter-spacing:.05em;">Dati al</div>
+        <div style="font-size:12px; font-weight:600;" id="data-asof">04/2026</div>
+      </div>
+      <div style="width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,.18); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; border:1px solid rgba(255,255,255,.25);">RM</div>
+    </header>
+
+  <main class="main-content">
+
+    <!-- ===================================================================
+         TAB 1 · PORTAFOGLIO GESTORE
+         =================================================================== -->
+    <section id="tab-t1" class="tab-content">
+      <!-- Search bar -->
+      <div class="panel mb-5 p-5">
+        <div class="flex flex-col md:flex-row gap-4 items-stretch md:items-end">
+          <div class="flex-1 relative">
+            <label class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Nome Gestore (RM)</label>
+            <input id="rm-search" type="text" class="input mt-1" placeholder="Inizia a digitare il nome del gestore…" autocomplete="off" />
+            <div id="rm-ac" class="ac-list hidden"></div>
+          </div>
+          <div class="flex gap-2">
+            <button id="rm-load-btn" class="btn-primary">Apri portafoglio</button>
+            <button id="rm-random-btn" class="btn-icon" title="Genera un esempio random di gestore con portafoglio significativo" aria-label="Esempio random">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </button>
+          </div>
+          <div class="text-[12px] text-ink-400 md:max-w-[260px]">
+            <span class="font-semibold text-ink-600" id="dataset-info">…</span><br/>
+            Sorgente: <span class="font-mono">Database 1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stato iniziale -->
+      <div id="t1-placeholder" class="panel p-10 text-center">
+        <div class="text-5xl mb-3">📊</div>
+        <h2 class="text-xl font-bold text-ink-700">Benvenuto nel Bank Dashboard</h2>
+        <p class="text-ink-400 mt-2">Inserisci il nome di un gestore per visualizzare il portafoglio clienti Corporate.</p>
+        <p class="text-ink-400 text-sm mt-1">Suggerimento: prova con <span class="font-mono text-intesa-700 cursor-pointer underline-offset-2" id="suggest-rm1">…</span>, <span class="font-mono text-intesa-700 cursor-pointer" id="suggest-rm2">…</span> o <span class="font-mono text-intesa-700 cursor-pointer" id="suggest-rm3">…</span>.</p>
+      </div>
+
+      <!-- Dashboard contenuto (popolato via JS) -->
+      <div id="t1-dashboard" class="hidden space-y-5">
+
+        <!-- Banner profilo gestore -->
+        <div class="panel p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-full bg-gradient-to-br from-intesa-600 to-intesa-800 text-white flex items-center justify-center text-lg font-bold" id="rm-initials">--</div>
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Gestore selezionato</div>
+              <div class="text-xl font-bold text-ink-700" id="rm-name">—</div>
+              <div class="text-[13px] text-ink-500" id="rm-uog">—</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <div class="badge badge-blue" id="rm-bu">—</div>
+            <div class="badge badge-grey" id="rm-grm">—</div>
+            <div class="badge badge-green" id="rm-country">—</div>
+          </div>
+        </div>
+
+        <!-- KPI ROW 1 · Valore portafoglio FX (identifica il portafoglio del gestore) -->
+        <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold mt-1 -mb-1">
+          Valore portafoglio FX <span class="text-ink-300 normal-case tracking-normal font-normal">— colonna sorgente: Totale Revenues Cash</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card" data-info-id="kpi:totalClients"><div class="kpi-label">Clienti totali</div><div class="kpi-value num" id="kpi-n-clienti">—</div><div class="kpi-sub" id="kpi-n-clienti-sub">portafoglio</div></div>
+          <div class="kpi-card accent" data-info-id="kpi:totalRevFX"><div class="kpi-label">Ricavi FX totali</div><div class="kpi-value num" id="kpi-ric-tot">—</div><div class="kpi-sub" id="kpi-ric-tot-sub">valore portafoglio · vs anno prec.</div></div>
+          <div class="kpi-card" data-info-id="kpi:avgRevFX"><div class="kpi-label">Ricavo FX medio</div><div class="kpi-value num" id="kpi-ric-med">—</div><div class="kpi-sub">per cliente attivo</div></div>
+          <div class="kpi-card info" data-info-id="kpi:activeFX"><div class="kpi-label">Attivi FX</div><div class="kpi-value num" id="kpi-attivi-fx">—</div><div class="kpi-sub" id="kpi-attivi-fx-sub">% portafoglio</div></div>
+          <div class="kpi-card" data-info-id="kpi:avgRorac"><div class="kpi-label">RORAC medio</div><div class="kpi-value num" id="kpi-rorac">—</div><div class="kpi-sub" id="kpi-rorac-sub">stimato (proxy)</div></div>
+          <div class="kpi-card warn" data-info-id="kpi:underPenFX"><div class="kpi-label">Sottopenetrati</div><div class="kpi-value num" id="kpi-sotto">—</div><div class="kpi-sub" id="kpi-sotto-sub">non attivi su FX</div></div>
+        </div>
+        <!-- KPI ROW 1bis · Concentrazione sul VALORE FX -->
+        <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold mt-2 -mb-1">
+          Concentrazione Ricavi FX <span class="text-ink-300 normal-case tracking-normal font-normal">— quanto i ricavi dipendono da pochi clienti</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card accent" data-info-id="kpi:top5Concentration"><div class="kpi-label">Conc. Top 5</div><div class="kpi-value num" id="kpi-c5">—</div><div class="kpi-sub" id="kpi-c5-sub">% Ricavi FX</div></div>
+          <div class="kpi-card accent" data-info-id="kpi:top10Concentration"><div class="kpi-label">Conc. Top 10</div><div class="kpi-value num" id="kpi-c10">—</div><div class="kpi-sub" id="kpi-c10-sub">% Ricavi FX</div></div>
+        </div>
+
+        <!-- KPI ROW 2 · Pipeline commerciale FX -->
+        <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold mt-2 -mb-1">
+          Pipeline commerciale FX <span class="text-ink-300 normal-case tracking-normal font-normal">— potenziale, copertura, trigger</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card accent" data-info-id="kpi:potHigh"><div class="kpi-label">Potenziale alto</div><div class="kpi-value num" id="kpi-pot-alto">—</div><div class="kpi-sub">clienti</div></div>
+          <div class="kpi-card accent" data-info-id="kpi:potMedium"><div class="kpi-label">Potenziale medio</div><div class="kpi-value num" id="kpi-pot-medio">—</div><div class="kpi-sub">clienti</div></div>
+          <div class="kpi-card" data-info-id="kpi:crossBorderTot"><div class="kpi-label">CrossBorder volumi</div><div class="kpi-value num" id="kpi-cb">—</div><div class="kpi-sub" id="kpi-cb-sub">import/export</div></div>
+          <div class="kpi-card" data-info-id="kpi:fxCoverage"><div class="kpi-label">Copertura cambio</div><div class="kpi-value num" id="kpi-cov">—</div><div class="kpi-sub">media portafoglio</div></div>
+          <div class="kpi-card" data-info-id="kpi:freeMargin"><div class="kpi-label">Margine linee FX</div><div class="kpi-value num" id="kpi-marg">—</div><div class="kpi-sub">non utilizzato</div></div>
+          <div class="kpi-card" data-info-id="kpi:triggerTotal"><div class="kpi-label">Trigger commerciali</div><div class="kpi-value num" id="kpi-trig">—</div><div class="kpi-sub">somma totale attivi</div></div>
+        </div>
+
+        <!-- KPI ROW 3 · Dimensione clienti (Fatturato) -->
+        <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold mt-2 -mb-1">
+          Dimensione clienti — Fatturato <span class="text-ink-300 normal-case tracking-normal font-normal">— colonna sorgente: "Fatturato" del file Excel · dato di contesto, non di performance</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card" data-info-id="kpi:totalPON"><div class="kpi-label">Fatturato aggregato</div><div class="kpi-value num" id="kpi-pon-tot">—</div><div class="kpi-sub">somma fatturati clienti</div></div>
+          <div class="kpi-card" data-info-id="kpi:avgPON"><div class="kpi-label">Fatturato medio</div><div class="kpi-value num" id="kpi-pon-medio">—</div><div class="kpi-sub" id="kpi-pon-medio-sub">media clienti</div></div>
+          <div class="kpi-card" data-info-id="kpi:medianPON"><div class="kpi-label">Fatturato mediano</div><div class="kpi-value num" id="kpi-pon-med">—</div><div class="kpi-sub">resistente agli outlier</div></div>
+          <div class="kpi-card danger" data-info-id="kpi:lowRorac"><div class="kpi-label">RORAC sotto soglia</div><div class="kpi-value num" id="kpi-rorac-low">—</div><div class="kpi-sub">clienti &lt; 10%</div></div>
+        </div>
+
+        <!-- CHARTS ROW 1: Top 10 + Concentrazione -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Top 10 clienti per Ricavi FX</div>
+                <div class="panel-sub">I principali contributori al valore del portafoglio FX</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="badge badge-green">Ranking</span>
+                <span class="info-icon" data-info-id="chart:chartTop10" title="Cosa rappresenta">i</span>
+              </div>
+            </div>
+            <div id="ch-top10" style="width:100%; height:420px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Curva di concentrazione Ricavi FX</div>
+                <div class="panel-sub">Quanti clienti FX-attivi raggiungono l'80% dei Ricavi FX del portafoglio</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="badge badge-gold">Concentration</span>
+                <span class="info-icon" data-info-id="chart:chartConcentration" title="Cosa rappresenta">i</span>
+              </div>
+            </div>
+            <div id="ch-concentration" style="width:100%; height:340px;"></div>
+            <div id="ch-concentration-narrative" class="conc-narrative low" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- CHARTS ROW 2: Industry + Cluster (rimosso 'Fascia PON') -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Distribuzione per Industry</div>
+                <div class="panel-sub">Settoriale (top 8)</div>
+              </div>
+              <span class="info-icon" data-info-id="chart:chartIndustry">i</span>
+            </div>
+            <div id="ch-industry" style="width:100%; height:360px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Cluster commerciale</div>
+                <div class="panel-sub">Segmentazione valore</div>
+              </div>
+              <span class="info-icon" data-info-id="chart:chartCluster">i</span>
+            </div>
+            <div id="ch-cluster" style="width:100%; height:360px;"></div>
+          </div>
+        </div>
+
+        <!-- CHARTS ROW 3 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Fatturato vs Ricavi FX</div>
+                <div class="panel-sub">Quadranti opportunità: sotto-penetrati in alto a sinistra</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="badge badge-blue">Scatter</span>
+                <span class="info-icon" data-info-id="chart:chartScatter">i</span>
+              </div>
+            </div>
+            <div id="ch-scatter" style="width:100%; height:440px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Heatmap potenziale × penetrazione FX</div>
+                <div class="panel-sub">Dove concentrare azioni commerciali</div>
+              </div>
+              <span class="info-icon" data-info-id="chart:chartHeatmap">i</span>
+            </div>
+            <div id="ch-heatmap" style="width:100%; height:440px;"></div>
+          </div>
+        </div>
+
+        <!-- CHARTS ROW 4: Trend ricavi + Mix prodotti -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Trend ricavi FX YoY</div>
+                <div class="panel-sub">Stimato da Delta FX YoY (anno corrente vs precedente)</div>
+              </div>
+              <span class="info-icon" data-info-id="chart:chartTrend">i</span>
+            </div>
+            <div id="ch-trend" style="width:100%; height:320px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Mix prodotti FX (clienti attivi)</div>
+                <div class="panel-sub">Penetrazione Spot / FWD / Swap / DCS</div>
+              </div>
+              <span class="info-icon" data-info-id="chart:chartProdMix">i</span>
+            </div>
+            <div id="ch-prodmix" style="width:100%; height:320px;"></div>
+          </div>
+        </div>
+
+        <!-- TABELLA CLIENTI -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div>
+                <div class="panel-title">Anagrafica clienti del gestore</div>
+                <div class="panel-sub">Filtri rapidi e ordinamento per esplorare il portafoglio</div>
+              </div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblClients">i</span>
+            </div>
+            <div class="flex gap-2 items-center">
+              <input id="tbl-search" type="text" class="input" style="width:240px;" placeholder="Filtra per nome o industry…">
+              <select id="tbl-filter" class="input" style="width:180px;">
+                <option value="all">Tutti</option>
+                <option value="attivi">Solo attivi FX</option>
+                <option value="sotto">Sotto-penetrati</option>
+                <option value="potenziale">Potenziale alto/medio</option>
+                <option value="rorac">RORAC sotto soglia</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto" style="max-height:560px; overflow-y:auto;">
+            <table class="tbl" id="tbl-clients">
+              <thead>
+                <tr>
+                  <th data-sort="id_cliente">ID Cliente</th>
+                  <th data-sort="industry">Industry</th>
+                  <th data-sort="cluster">Cluster</th>
+                  <th data-sort="fatturato">Fatturato (€)</th>
+                  <th data-sort="ricavi_fx">Ricavi FX (€)</th>
+                  <th data-sort="vol_fx">Volume FX (€)</th>
+                  <th data-sort="num_prodotti_fx">Prodotti FX</th>
+                  <th data-sort="rorac_stimato">RORAC %</th>
+                  <th data-sort="trg_totali">Trigger</th>
+                  <th data-sort="potenziale">Potenziale</th>
+                  <th>Azione</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="px-4 py-3 text-[12px] text-ink-400 border-t border-ink-100" id="tbl-info">—</div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TAB 2 · CASH FLOW CLIENTE
+         =================================================================== -->
+    <section id="tab-t2" class="tab-content hidden">
+
+      <div class="panel p-5 mb-5">
+        <div class="flex flex-col md:flex-row md:items-end gap-4">
+          <div class="flex-1">
+            <label class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Estratto conto cliente</label>
+            <div class="mt-1 border-2 border-dashed border-ink-200 rounded-xl p-5 text-center hover:border-intesa-500 transition" id="dropzone">
+              <input type="file" id="ec-file" accept=".pdf,.xlsx,.xls,.csv" class="hidden" />
+              <div class="text-3xl mb-2">📑</div>
+              <div class="font-semibold text-ink-700">Trascina qui il file o <button class="text-intesa-600 underline" onclick="document.getElementById('ec-file').click()">cerca</button></div>
+              <div class="text-[12px] text-ink-400 mt-1">PDF, XLSX, XLS o CSV · max ~10 MB</div>
+            </div>
+          </div>
+          <div class="md:w-72 flex flex-col gap-2">
+            <button id="ec-demo-btn" class="btn-primary">Carica estratto conto demo</button>
+            <button id="ec-clear-btn" class="btn-secondary hidden">Pulisci analisi</button>
+            <div class="text-[11px] text-ink-400">Il file demo (logistica/import-export) attiva tutte le sezioni della pagina.</div>
+          </div>
+        </div>
+        <div id="ec-status" class="mt-3 hidden"></div>
+      </div>
+
+      <!-- Placeholder -->
+      <div id="t2-placeholder" class="panel p-10 text-center">
+        <div class="text-5xl mb-3">💸</div>
+        <h2 class="text-xl font-bold text-ink-700">Analisi Cash Flow Cliente</h2>
+        <p class="text-ink-400 mt-2">Carica un estratto conto Corporate per generare l'analisi flussi, evidenze e opportunità commerciali GTB/FX.</p>
+        <p class="text-ink-400 text-sm mt-1">Per la demo è disponibile un estratto conto fittizio di azienda logistica/export.</p>
+      </div>
+
+      <!-- Dashboard cashflow -->
+      <div id="t2-dashboard" class="hidden space-y-5">
+
+        <!-- KPI Cash flow -->
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card info" data-info-id="kpi:cfPeriod"><div class="kpi-label">Periodo</div><div class="kpi-value num text-[16px]" id="cf-periodo">—</div><div class="kpi-sub" id="cf-periodo-giorni">— giorni</div></div>
+          <div class="kpi-card" data-info-id="kpi:cfNumMov"><div class="kpi-label">Movimenti</div><div class="kpi-value num" id="cf-n-mov">—</div><div class="kpi-sub" id="cf-mov-sub">—</div></div>
+          <div class="kpi-card" data-info-id="kpi:cfTotIn"><div class="kpi-label">Totale entrate</div><div class="kpi-value num text-intesa-600" id="cf-tot-in">—</div><div class="kpi-sub" id="cf-tot-in-sub">—</div></div>
+          <div class="kpi-card danger" data-info-id="kpi:cfTotOut"><div class="kpi-label">Totale uscite</div><div class="kpi-value num text-red-600" id="cf-tot-out">—</div><div class="kpi-sub" id="cf-tot-out-sub">—</div></div>
+          <div class="kpi-card accent" data-info-id="kpi:cfNetBalance"><div class="kpi-label">Saldo netto</div><div class="kpi-value num" id="cf-saldo-netto">—</div><div class="kpi-sub">periodo</div></div>
+          <div class="kpi-card warn" data-info-id="kpi:cfNegDays"><div class="kpi-label">Giorni saldo &lt; 0</div><div class="kpi-value num" id="cf-gg-neg">—</div><div class="kpi-sub">overdraft potenziale</div></div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div class="kpi-card" data-info-id="kpi:cfTicketIn"><div class="kpi-label">Ticket medio entrate</div><div class="kpi-value num" id="cf-ticket-in">—</div><div class="kpi-sub">€/movimento</div></div>
+          <div class="kpi-card" data-info-id="kpi:cfTicketOut"><div class="kpi-label">Ticket medio uscite</div><div class="kpi-value num" id="cf-ticket-out">—</div><div class="kpi-sub">€/movimento</div></div>
+          <div class="kpi-card info" data-info-id="kpi:cfVolatility"><div class="kpi-label">Volatilità saldo</div><div class="kpi-value num" id="cf-vol">—</div><div class="kpi-sub">CV giornaliero</div></div>
+          <div class="kpi-card accent" data-info-id="kpi:cfPeakDays"><div class="kpi-label">Picchi liquidità</div><div class="kpi-value num" id="cf-picchi">—</div><div class="kpi-sub" id="cf-picchi-sub">giorni</div></div>
+          <div class="kpi-card warn" data-info-id="kpi:cfTop5Conc"><div class="kpi-label">% conc. top5 cp</div><div class="kpi-value num" id="cf-conc">—</div><div class="kpi-sub">dei flussi</div></div>
+          <div class="kpi-card" data-info-id="kpi:cfRecInflows"><div class="kpi-label">% incassi ricorrenti</div><div class="kpi-value num" id="cf-rec-in">—</div><div class="kpi-sub" id="cf-rec-in-sub">su totale</div></div>
+        </div>
+
+        <!-- Grafici cashflow -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Saldo giornaliero</div><div class="panel-sub">Andamento liquidità nel periodo</div></div>
+              <span class="info-icon" data-info-id="chart:chartBalance">i</span>
+            </div>
+            <div id="cf-ch-saldo" style="width:100%; height:360px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Entrate vs Uscite (mensile)</div><div class="panel-sub">Confronto mese per mese</div></div>
+              <span class="info-icon" data-info-id="chart:chartInOut">i</span>
+            </div>
+            <div id="cf-ch-inout" style="width:100%; height:360px;"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Waterfall del periodo</div><div class="panel-sub">Saldo iniziale → entrate → uscite → saldo finale</div></div>
+              <span class="info-icon" data-info-id="chart:chartWaterfall">i</span>
+            </div>
+            <div id="cf-ch-waterfall" style="width:100%; height:360px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Calendar heatmap movimenti</div><div class="panel-sub">Densità movimenti per giorno</div></div>
+              <span class="info-icon" data-info-id="chart:chartCalendar">i</span>
+            </div>
+            <div id="cf-ch-cal" style="width:100%; height:360px;"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Top controparti in entrata</div></div>
+              <span class="info-icon" data-info-id="chart:chartTopIn">i</span>
+            </div>
+            <div id="cf-ch-top-in" style="width:100%; height:380px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div><div class="panel-title">Top fornitori in uscita</div></div>
+              <span class="info-icon" data-info-id="chart:chartTopOut">i</span>
+            </div>
+            <div id="cf-ch-top-out" style="width:100%; height:380px;"></div>
+          </div>
+        </div>
+
+        <!-- Sezione B - Incassi ricorrenti -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione B · Principali incassi ricorrenti</div><div class="panel-sub">Controparti con flussi ripetuti in entrata</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblInflows">i</span>
+            </div>
+            <span class="badge badge-green">Inflows</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="tbl" id="tbl-inflows">
+              <thead><tr>
+                <th>Controparte</th><th>Frequenza</th><th>Range importi</th><th>Totale incassato</th><th>N° movimenti</th><th>Osservazioni</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sezione C - Fornitori -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione C · Principali fornitori / uscite</div><div class="panel-sub">Categorizzazione automatica per macro-area</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblOutflows">i</span>
+            </div>
+            <span class="badge badge-red">Outflows</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="tbl" id="tbl-outflows">
+              <thead><tr>
+                <th>Fornitore</th><th>Settore</th><th>Frequenza</th><th>Range importi</th><th>Totale pagato</th><th>N° mov.</th><th>Osservazioni</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sezione D - Anomalie -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione D · Anomalie nei cash flow</div><div class="panel-sub">Pattern che meritano attenzione del gestore</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblAnomalies">i</span>
+            </div>
+            <span class="badge badge-amber">Anomalies</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="tbl" id="tbl-anomalies">
+              <thead><tr>
+                <th>Evidenza</th><th>Descrizione</th><th>Impatto</th><th>Severità</th><th>Azione suggerita</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sezione E - Opportunità commerciali -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione E · Opportunità commerciali GTB/FX</div><div class="panel-sub">Trasformare le anomalie in azioni di sviluppo</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblOpportunities">i</span>
+            </div>
+            <span class="badge badge-blue">Opportunities</span>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4 p-4" id="grid-opportunities"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TAB 3 · SUGGERIMENTI & AGENT
+         =================================================================== -->
+    <section id="tab-t3" class="tab-content hidden">
+
+      <!-- Search cliente -->
+      <div class="panel mb-5 p-5">
+        <div class="flex flex-col md:flex-row gap-4 items-stretch md:items-end">
+          <div class="flex-1 relative">
+            <label class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Cliente Corporate</label>
+            <input id="cli-search" type="text" class="input mt-1" placeholder="Inserisci ID cliente o gruppo commerciale…" autocomplete="off" />
+            <div id="cli-ac" class="ac-list hidden"></div>
+          </div>
+          <div class="flex gap-2">
+            <button id="cli-load-btn" class="btn-primary">Genera suggerimenti</button>
+            <button id="cli-random-btn" class="btn-icon" title="Genera un esempio random di cliente con FX significativo" aria-label="Esempio random">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </button>
+          </div>
+          <div class="text-[12px] text-ink-400 md:max-w-[260px]">
+            Genera strategia commerciale FX/GTB partendo da: profilo cliente, peer benchmarking e (se caricato) estratto conto.
+          </div>
+        </div>
+      </div>
+
+      <!-- Placeholder -->
+      <div id="t3-placeholder" class="panel p-10 text-center">
+        <div class="text-5xl mb-3">🎯</div>
+        <h2 class="text-xl font-bold text-ink-700">Agente Strategico Commerciale</h2>
+        <p class="text-ink-400 mt-2">Inserisci un cliente per ottenere profilo, peer benchmarking e suggerimenti commerciali FX/GTB.</p>
+        <p class="text-ink-400 text-sm mt-1">L'agente integra anche le evidenze del cash flow del Tab 2 se disponibili.</p>
+      </div>
+
+      <div id="t3-dashboard" class="hidden space-y-5">
+
+        <!-- Sezione A - Profilo -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione A · Profilo cliente</div><div class="panel-sub">Anagrafica e indicatori chiave</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="section:sectionProfile">i</span>
+            </div>
+            <span class="badge badge-green" id="t3-profilo-tag">Profilo</span>
+          </div>
+          <div class="grid md:grid-cols-3 lg:grid-cols-6 gap-3 p-4">
+            <div class="kpi-card" data-info-id="kpi:cliId"><div class="kpi-label">Cliente</div><div class="kpi-value text-[14px]" id="cli-id">—</div><div class="kpi-sub" id="cli-gruppo">—</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliRm"><div class="kpi-label">Gestore</div><div class="kpi-value text-[14px]" id="cli-rm">—</div><div class="kpi-sub" id="cli-grm">—</div></div>
+            <div class="kpi-card accent" data-info-id="kpi:cliIndustry"><div class="kpi-label">Industry</div><div class="kpi-value text-[14px]" id="cli-industry">—</div><div class="kpi-sub" id="cli-cluster">—</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliPon"><div class="kpi-label">Fatturato</div><div class="kpi-value num" id="cli-pon">—</div><div class="kpi-sub" id="cli-fascia">—</div></div>
+            <div class="kpi-card info" data-info-id="kpi:cliRicaviFx"><div class="kpi-label">Ricavi FX</div><div class="kpi-value num" id="cli-ric">—</div><div class="kpi-sub" id="cli-ric-delta">—</div></div>
+            <div class="kpi-card warn" data-info-id="kpi:cliRorac"><div class="kpi-label">RORAC stimato</div><div class="kpi-value num" id="cli-rorac">—</div><div class="kpi-sub">proxy</div></div>
+          </div>
+          <div class="grid md:grid-cols-3 lg:grid-cols-6 gap-3 px-4 pb-4">
+            <div class="kpi-card" data-info-id="kpi:cliCrossBorder"><div class="kpi-label">CrossBorder</div><div class="kpi-value num" id="cli-cb">—</div><div class="kpi-sub">import/export 2025</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliCoverage"><div class="kpi-label">Copertura FX</div><div class="kpi-value num" id="cli-cov">—</div><div class="kpi-sub">% vs cross-border</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliProductsFx"><div class="kpi-label">Prodotti FX</div><div class="kpi-value text-[14px]" id="cli-prod">—</div><div class="kpi-sub" id="cli-prod-n">—</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliCurrencies"><div class="kpi-label">Valute attive</div><div class="kpi-value text-[14px]" id="cli-valute">—</div><div class="kpi-sub">spot/fwd/swap</div></div>
+            <div class="kpi-card" data-info-id="kpi:cliChannel"><div class="kpi-label">Canale prevalente</div><div class="kpi-value text-[14px]" id="cli-canale">—</div><div class="kpi-sub" id="cli-canale-mix">—</div></div>
+            <div class="kpi-card accent" data-info-id="kpi:cliTriggers"><div class="kpi-label">Trigger attivi</div><div class="kpi-value num" id="cli-trg">—</div><div class="kpi-sub" id="cli-trg-sub">commerciali</div></div>
+          </div>
+        </div>
+
+        <!-- Sezione B - Peer benchmarking -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione B · Peer benchmarking</div><div class="panel-sub">Confronto con clienti dello stesso settore e fascia di fatturato</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="section:sectionPeer">i</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="badge badge-blue">Peer Analysis</span>
+              <span class="info-icon" data-info-id="chart:chartPeerRadar">i</span>
+            </div>
+          </div>
+          <div class="grid lg:grid-cols-3 gap-4 p-4">
+            <div class="lg:col-span-2">
+              <div id="ch-peer-radar" style="width:100%; height:380px;"></div>
+            </div>
+            <div class="space-y-2">
+              <div class="border border-ink-100 rounded-xl p-3">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Peer group</div>
+                <div class="text-[14px] font-semibold text-ink-700 mt-1" id="peer-group">—</div>
+                <div class="text-[12px] text-ink-400" id="peer-group-n">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:peerGapRicavi">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Gap ricavi FX vs media peer</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[18px] font-bold mt-1" id="peer-gap-ric">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:peerGapProd">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Gap prodotti FX (su 4)</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[18px] font-bold mt-1" id="peer-gap-prod">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 bg-gradient-to-br from-gold-500/10 to-transparent cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:peerOpportunity">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Opportunità stimata annua</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[20px] font-bold text-intesa-700 mt-1" id="peer-opp">—</div>
+                <div class="text-[12px] text-ink-400">se allineato alla mediana peer</div>
+              </div>
+            </div>
+          </div>
+          <div class="px-4 pb-4">
+            <div class="notice notice-info" id="peer-narrative">—</div>
+          </div>
+        </div>
+
+        <!-- Sezione C - Suggerimenti -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione C · Suggerimenti commerciali GTB/FX</div><div class="panel-sub">Ranking automatico per priorità e impatto su RORAC</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:tblSuggestions">i</span>
+            </div>
+            <span class="badge badge-gold">Playbook</span>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4 p-4" id="grid-suggestions"></div>
+        </div>
+
+        <!-- Sezione D + E - Strategia + Chat -->
+        <div class="grid lg:grid-cols-2 gap-5">
+          <div class="space-y-4">
+            <div class="strategy-card relative" id="strategy-initial">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Sezione D · Strategia iniziale (pre-chat)</div>
+                  <span class="info-icon info-icon-sm bg-white/20 text-white border-white/30" data-info-id="section:stratPre" style="background:rgba(255,255,255,.2); color:#fff;">i</span>
+                </div>
+                <span class="badge bg-white/20 text-white">v0</span>
+              </div>
+              <h3 class="text-[18px] font-bold mb-2" id="strat-initial-title">—</h3>
+              <ol class="text-[13px] space-y-1.5 list-decimal list-inside opacity-95" id="strat-initial-list"></ol>
+            </div>
+            <div class="strategy-card updated hidden relative" id="strategy-updated">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Strategia aggiornata (post-chat)</div>
+                  <span class="info-icon info-icon-sm" data-info-id="section:stratPost" style="background:rgba(255,255,255,.2); color:#fff;">i</span>
+                </div>
+                <span class="badge bg-white/20 text-white" id="strat-version">v1</span>
+              </div>
+              <h3 class="text-[18px] font-bold mb-2" id="strat-updated-title">—</h3>
+              <ol class="text-[13px] space-y-1.5 list-decimal list-inside opacity-95" id="strat-updated-list"></ol>
+              <div class="mt-2 text-[12px] opacity-80" id="strat-updated-note">—</div>
+              <div class="mt-3 pt-3 border-t border-white/20" id="strat-context-tags"></div>
+            </div>
+          </div>
+
+          <div class="panel flex flex-col" style="min-height:580px;">
+            <div class="panel-header">
+              <div class="flex items-center gap-2">
+                <div><div class="panel-title">Sezione E · Agent commerciale</div><div class="panel-sub">Chat libera con accesso a tutte le evidenze della dashboard</div></div>
+                <span class="info-icon info-icon-sm" data-info-id="section:chatAgent">i</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button class="chat-reset-btn" id="chat-reset" title="Pulisci conversazione">↺ Reset</button>
+                <span class="badge badge-green">Live</span>
+              </div>
+            </div>
+            <div id="chat-messages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-2" style="max-height:500px;"></div>
+            <div class="border-t border-ink-100 p-3">
+              <div class="flex flex-wrap gap-1 mb-2" id="chat-suggestions">
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Quale prodotto FX devo proporre per primo?">Prodotto da proporre</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Come preparo il meeting con il CFO?">Meeting con CFO</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Crea una mail per il cliente">Mail cliente</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Focalizzati solo su quick win">Quick win</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Rendi la strategia più conservativa">Più conservativa</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Preparami uno script di call commerciale">Script di call</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Come miglioro il RORAC senza aumentare troppo il rischio?">Migliorare RORAC</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Quali peer stai usando?">Peer usati</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Quali dati mancano per essere più precisi?">Dati mancanti</button>
+              </div>
+              <div class="flex gap-2">
+                <input id="chat-input" type="text" class="input" placeholder="Scrivi una domanda libera…" />
+                <button id="chat-send" class="btn-primary">Invia</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TAB 4 · SUGGERIMENTI PORTAFOGLIO & AGENT
+         =================================================================== -->
+    <section id="tab-t4" class="tab-content hidden">
+      <!-- Search bar RM -->
+      <div class="panel mb-5 p-5">
+        <div class="flex flex-wrap items-end gap-4">
+          <div class="flex-1 min-w-[260px]">
+            <label class="text-[12px] uppercase tracking-wider text-ink-400 font-semibold">Relationship Manager</label>
+            <div class="autocomplete-wrap mt-1">
+              <input id="rm4-search" type="text" class="input" placeholder="Inserisci nome RM (es. AC1, AC2…)" />
+              <div class="autocomplete-list" id="rm4-ac"></div>
+            </div>
+          </div>
+          <button id="rm4-load-btn" class="btn-primary">Analizza portafoglio</button>
+          <button id="rm4-random-btn" class="btn-icon" title="Genera un esempio random di portafoglio significativo" aria-label="Esempio random">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </button>
+        </div>
+        <div class="text-[12px] text-ink-400 mt-3" id="rm4-info">
+          Analizza il portafoglio del gestore selezionato e confrontalo con gli altri RM. Suggerisce inoltre cluster commerciali, azioni e strategia. Usa l'icona <span class="inline-block align-middle"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> per un esempio.
+        </div>
+      </div>
+
+      <!-- Placeholder se nessun RM selezionato -->
+      <div id="t4-placeholder" class="panel p-8 text-center text-ink-400">
+        Inserisci un RM e clicca <b>"Analizza portafoglio"</b>, oppure usa "Esempio random".
+      </div>
+
+      <div id="t4-content" class="hidden space-y-5">
+
+        <!-- Sezione A - Profilo portafoglio RM -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione A · Profilo portafoglio RM</div><div class="panel-sub">KPI sintetici del portafoglio gestito</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="section:p_sectionProfile">i</span>
+            </div>
+            <span class="badge badge-green" id="t4-profile-tag">Portafoglio</span>
+          </div>
+          <!-- Riga A1 · Valore portafoglio FX (KPI principali del portafoglio) -->
+          <div class="px-4 pt-3 -mb-1">
+            <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">
+              Valore portafoglio FX <span class="text-ink-300 normal-case tracking-normal font-normal">— colonna sorgente: Totale Revenues Cash</span>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 lg:grid-cols-6 gap-3 p-4 pt-2">
+            <div class="kpi-card" data-info-id="kpi:p_rm"><div class="kpi-label">RM</div><div class="kpi-value text-[14px]" id="p-rm">—</div><div class="kpi-sub" id="p-grm">—</div></div>
+            <div class="kpi-card" data-info-id="kpi:p_nclienti"><div class="kpi-label">Clienti</div><div class="kpi-value num" id="p-nclienti">—</div><div class="kpi-sub" id="p-nclienti-sub">portafoglio</div></div>
+            <div class="kpi-card accent" data-info-id="kpi:p_ricfx"><div class="kpi-label">Ricavi FX totali</div><div class="kpi-value num" id="p-ricfx">—</div><div class="kpi-sub" id="p-ricfx-sub">valore portafoglio</div></div>
+            <div class="kpi-card info" data-info-id="kpi:p_ricfxcli"><div class="kpi-label">Ricavi FX / cliente</div><div class="kpi-value num" id="p-ricfxcli">—</div><div class="kpi-sub">€/cliente</div></div>
+            <div class="kpi-card warn" data-info-id="kpi:p_rorac"><div class="kpi-label">RORAC medio</div><div class="kpi-value num" id="p-rorac">—</div><div class="kpi-sub">stimato</div></div>
+            <div class="kpi-card info" data-info-id="kpi:p_attivipct"><div class="kpi-label">% attivi FX</div><div class="kpi-value num" id="p-attivipct">—</div><div class="kpi-sub" id="p-attivi-abs">— clienti</div></div>
+          </div>
+          <!-- Riga A2 · Pipeline + Dimensione clienti (Fatturato) -->
+          <div class="px-4 -mb-1">
+            <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">
+              Pipeline &amp; dimensione clienti (Fatturato) <span class="text-ink-300 normal-case tracking-normal font-normal">— colonna Excel "Fatturato"</span>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 lg:grid-cols-6 gap-3 px-4 pb-4 pt-2">
+            <div class="kpi-card warn" data-info-id="kpi:p_sottopct"><div class="kpi-label">% sottopenetrati</div><div class="kpi-value num" id="p-sottopct">—</div><div class="kpi-sub" id="p-sotto-abs">— clienti</div></div>
+            <div class="kpi-card accent" data-info-id="kpi:p_potalto"><div class="kpi-label">Pot. alto/medio</div><div class="kpi-value num" id="p-potalto">—</div><div class="kpi-sub" id="p-potalto-sub">pipeline attivabile</div></div>
+            <div class="kpi-card" data-info-id="kpi:p_pontot"><div class="kpi-label">Fatturato aggregato</div><div class="kpi-value num" id="p-pontot">—</div><div class="kpi-sub">somma fatturati clienti</div></div>
+            <div class="kpi-card" data-info-id="kpi:p_ponmed"><div class="kpi-label">Fatturato medio</div><div class="kpi-value num" id="p-ponmed">—</div><div class="kpi-sub">per cliente</div></div>
+            <div class="kpi-card" data-info-id="kpi:p_ponmediano"><div class="kpi-label">Fatturato mediano</div><div class="kpi-value num" id="p-ponmediano">—</div><div class="kpi-sub">cliente "tipico"</div></div>
+            <div class="kpi-card accent" data-info-id="kpi:p_conctop5"><div class="kpi-label">Conc. Top 5</div><div class="kpi-value num" id="p-conctop5">—</div><div class="kpi-sub" id="p-conctop5-sub">% Ricavi FX</div></div>
+          </div>
+        </div>
+
+        <!-- Sezione B - Benchmark vs altri RM -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione B · Benchmark vs altri RM</div><div class="panel-sub">Confronto con tutti gli RM del database</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="section:p_sectionBench">i</span>
+            </div>
+            <span class="badge badge-blue">Peer Managers</span>
+          </div>
+          <div class="grid lg:grid-cols-3 gap-4 p-4">
+            <div class="lg:col-span-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="border border-ink-100 rounded-lg p-2">
+                  <div class="flex items-center justify-between px-2 pt-1">
+                    <div>
+                      <div class="text-[12px] font-bold text-ink-700">Ricavi FX / cliente</div>
+                      <div class="text-[10px] text-ink-400">€/cliente</div>
+                    </div>
+                    <span class="info-icon info-icon-sm" data-info-id="chart:p_chBenchRic">i</span>
+                  </div>
+                  <div id="p-ch-bench-ric" style="width:100%; height:200px;"></div>
+                </div>
+                <div class="border border-ink-100 rounded-lg p-2">
+                  <div class="flex items-center justify-between px-2 pt-1">
+                    <div>
+                      <div class="text-[12px] font-bold text-ink-700">% Penetrazione FX</div>
+                      <div class="text-[10px] text-ink-400">% clienti attivi su totale</div>
+                    </div>
+                    <span class="info-icon info-icon-sm" data-info-id="chart:p_chBenchPen">i</span>
+                  </div>
+                  <div id="p-ch-bench-pen" style="width:100%; height:200px;"></div>
+                </div>
+                <div class="border border-ink-100 rounded-lg p-2">
+                  <div class="flex items-center justify-between px-2 pt-1">
+                    <div>
+                      <div class="text-[12px] font-bold text-ink-700">RORAC medio</div>
+                      <div class="text-[10px] text-ink-400">%</div>
+                    </div>
+                    <span class="info-icon info-icon-sm" data-info-id="chart:p_chBenchRorac">i</span>
+                  </div>
+                  <div id="p-ch-bench-rorac" style="width:100%; height:200px;"></div>
+                </div>
+                <div class="border border-ink-100 rounded-lg p-2">
+                  <div class="flex items-center justify-between px-2 pt-1">
+                    <div>
+                      <div class="text-[12px] font-bold text-ink-700">Ricavi FX / Fatturato</div>
+                      <div class="text-[10px] text-ink-400">‰ (per mille)</div>
+                    </div>
+                    <span class="info-icon info-icon-sm" data-info-id="chart:p_chBenchYield">i</span>
+                  </div>
+                  <div id="p-ch-bench-yield" style="width:100%; height:200px;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="space-y-2">
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:p_rankRic">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Ranking · Ricavi FX totali</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[18px] font-bold mt-1" id="p-rank-ric">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:p_rankPen">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Ranking · % Penetrazione FX</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[18px] font-bold mt-1" id="p-rank-pen">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition" data-info-id="kpi:p_rankRorac">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Ranking · RORAC medio</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[18px] font-bold mt-1" id="p-rank-rorac">—</div>
+              </div>
+              <div class="border border-ink-100 rounded-xl p-3 cursor-pointer hover:border-intesa-300 transition bg-gradient-to-br from-gold-500/10 to-transparent" data-info-id="kpi:p_oppPort">
+                <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold flex items-center justify-between">
+                  <span>Opportunità portafoglio stimata</span>
+                  <span class="info-icon info-icon-sm">i</span>
+                </div>
+                <div class="text-[20px] font-bold text-intesa-700 mt-1" id="p-opp">—</div>
+                <div class="text-[11px] text-ink-400 mt-0.5">se allineato al <b>top quartile</b> RM</div>
+                <div class="grid grid-cols-3 gap-1 mt-2 pt-2 border-t border-ink-100 text-center">
+                  <div>
+                    <div class="text-[9px] uppercase text-ink-400 tracking-wider">Mediana</div>
+                    <div class="text-[12px] font-bold text-ink-600" id="p-opp-med">—</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase text-intesa-600 tracking-wider font-bold">Top Q</div>
+                    <div class="text-[12px] font-bold text-intesa-700" id="p-opp-q75">—</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase text-ink-400 tracking-wider">Best</div>
+                    <div class="text-[12px] font-bold text-ink-600" id="p-opp-best">—</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="px-4 pb-4">
+            <div class="notice notice-info" id="p-bench-narrative">—</div>
+          </div>
+
+          <!-- Tabella benchmark RM -->
+          <div class="px-4 pb-5">
+            <div class="flex items-center gap-2 mb-2">
+              <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Tabella benchmark KPI</div>
+              <span class="info-icon info-icon-sm" data-info-id="table:p_tblBench">i</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="tbl" id="p-tbl-bench">
+                <thead><tr>
+                  <th>KPI</th><th class="text-right">RM</th><th class="text-right">Media altri RM</th><th class="text-right">Top quartile</th><th class="text-right">Best performer</th><th class="text-right">Gap</th><th>Interpretazione</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sezione C - Cluster opportunità -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione C · Cluster opportunità di portafoglio</div><div class="panel-sub">Segmentazione commerciale dei clienti del RM</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="section:p_sectionClusters">i</span>
+            </div>
+            <span class="badge badge-gold">6 cluster</span>
+          </div>
+          <div class="grid lg:grid-cols-3 gap-3 p-4" id="p-cluster-cards"></div>
+
+          <!-- Grafici a supporto: mappa opportunità + curva concentrazione + funnel -->
+          <div class="grid lg:grid-cols-2 gap-5 px-4 pb-5">
+            <div class="border border-ink-100 rounded-xl">
+              <div class="px-4 pt-3 pb-1 flex items-center justify-between">
+                <div>
+                  <div class="text-[13px] font-bold text-ink-700">Mappa opportunità clienti</div>
+                  <div class="text-[11px] text-ink-400">Fatturato × Ricavi FX, colore = cluster, dim = potenziale</div>
+                </div>
+                <span class="info-icon" data-info-id="chart:p_chOppMap">i</span>
+              </div>
+              <div id="p-ch-oppmap" style="width:100%; height:380px;"></div>
+            </div>
+            <div class="border border-ink-100 rounded-xl">
+              <div class="px-4 pt-3 pb-1 flex items-center justify-between">
+                <div>
+                  <div class="text-[13px] font-bold text-ink-700">Funnel commerciale</div>
+                  <div class="text-[11px] text-ink-400">Da tutti i clienti agli ad alto impatto</div>
+                </div>
+                <span class="info-icon" data-info-id="chart:p_chFunnel">i</span>
+              </div>
+              <div id="p-ch-funnel" style="width:100%; height:380px;"></div>
+            </div>
+          </div>
+          <div class="grid lg:grid-cols-2 gap-5 px-4 pb-5">
+            <div class="border border-ink-100 rounded-xl">
+              <div class="px-4 pt-3 pb-1 flex items-center justify-between">
+                <div>
+                  <div class="text-[13px] font-bold text-ink-700">Curva di concentrazione Ricavi FX</div>
+                  <div class="text-[11px] text-ink-400">Marker 80% sul cliente di crossover</div>
+                </div>
+                <span class="info-icon" data-info-id="chart:p_chConc">i</span>
+              </div>
+              <div id="p-ch-conc" style="width:100%; height:300px;"></div>
+              <div id="p-ch-conc-narrative" class="conc-narrative low" style="display:none;"></div>
+            </div>
+            <div class="border border-ink-100 rounded-xl">
+              <div class="px-4 pt-3 pb-1 flex items-center justify-between">
+                <div>
+                  <div class="text-[13px] font-bold text-ink-700">Ranking RM (% Penetrazione FX)</div>
+                  <div class="text-[11px] text-ink-400">Posizionamento tra i {N} RM del database</div>
+                </div>
+                <span class="info-icon" data-info-id="chart:p_chRank">i</span>
+              </div>
+              <div id="p-ch-rank" style="width:100%; height:300px;"></div>
+            </div>
+          </div>
+
+          <!-- Tabella clienti prioritari -->
+          <div class="px-4 pb-5">
+            <div class="flex items-center gap-2 mb-2">
+              <div class="text-[11px] uppercase tracking-wider text-ink-400 font-semibold">Top clienti prioritari</div>
+              <span class="info-icon info-icon-sm" data-info-id="table:p_tblTop">i</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="tbl" id="p-tbl-top">
+                <thead><tr>
+                  <th>Cliente</th><th>Industry</th><th class="text-right">Fatturato</th><th class="text-right">Ricavi FX</th><th class="text-right">RORAC</th><th>Cluster</th><th>Prodotto suggerito</th><th>Priorità</th><th>Next action</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sezione D - Suggerimenti portafoglio -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="flex items-center gap-2">
+              <div><div class="panel-title">Sezione D · Suggerimenti commerciali di portafoglio</div><div class="panel-sub">Azioni non sul singolo cliente ma su gruppi e priorità</div></div>
+              <span class="info-icon info-icon-sm" data-info-id="table:p_tblSuggestions">i</span>
+            </div>
+            <span class="badge badge-gold">Playbook RM</span>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4 p-4" id="p-grid-sugg"></div>
+        </div>
+
+        <!-- Sezione E + F - Strategia pre/post chat + Chat -->
+        <div class="grid lg:grid-cols-2 gap-5">
+          <div class="space-y-4">
+            <div class="strategy-card relative" id="p-strategy-initial">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Sezione E · Strategia portafoglio iniziale (pre-chat)</div>
+                  <span class="info-icon info-icon-sm" data-info-id="section:p_stratPre" style="background:rgba(255,255,255,.2); color:#fff;">i</span>
+                </div>
+                <span class="badge bg-white/20 text-white">v0</span>
+              </div>
+              <h3 class="text-[18px] font-bold mb-2" id="p-strat-initial-title">—</h3>
+              <ol class="text-[13px] space-y-1.5 list-decimal list-inside opacity-95" id="p-strat-initial-list"></ol>
+              <div class="mt-2 text-[12px] opacity-80" id="p-strat-initial-note">—</div>
+            </div>
+            <div class="strategy-card updated hidden relative" id="p-strategy-updated">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Strategia portafoglio aggiornata (post-chat)</div>
+                  <span class="info-icon info-icon-sm" data-info-id="section:p_stratPost" style="background:rgba(255,255,255,.2); color:#fff;">i</span>
+                </div>
+                <span class="badge bg-white/20 text-white" id="p-strat-version">v1</span>
+              </div>
+              <h3 class="text-[18px] font-bold mb-2" id="p-strat-updated-title">—</h3>
+              <ol class="text-[13px] space-y-1.5 list-decimal list-inside opacity-95" id="p-strat-updated-list"></ol>
+              <div class="mt-2 text-[12px] opacity-80" id="p-strat-updated-note">—</div>
+              <div class="mt-3 pt-3 border-t border-white/20" id="p-strat-context-tags"></div>
+            </div>
+          </div>
+
+          <div class="panel flex flex-col" style="min-height:580px;">
+            <div class="panel-header">
+              <div class="flex items-center gap-2">
+                <div><div class="panel-title">Sezione F · Agent commerciale · Portafoglio</div><div class="panel-sub">Sparring partner su tutto il portafoglio del RM</div></div>
+                <span class="info-icon info-icon-sm" data-info-id="section:p_chatAgent">i</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button class="chat-reset-btn" id="p-chat-reset" title="Pulisci conversazione">↺ Reset</button>
+                <span class="badge badge-green">Live</span>
+              </div>
+            </div>
+            <div id="p-chat-messages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-2" style="max-height:500px;"></div>
+            <div class="border-t border-ink-100 p-3">
+              <div class="flex flex-wrap gap-1 mb-2" id="p-chat-suggestions">
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Quali sono i 10 clienti che devo chiamare questa settimana?">10 clienti da chiamare</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Come mi confronto con gli altri RM?">Vs altri RM</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Dove sono peggiore rispetto alla media?">Gap vs media</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Dammi tre quick win per aumentare i ricavi FX">3 quick win</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Preparami una campagna FX Forward">Campagna FX Forward</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Fammi un'agenda operativa per i prossimi 5 giorni">Agenda 5 giorni</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Riduci la concentrazione del portafoglio">Ridurre concentrazione</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Dove sto lasciando soldi sul tavolo?">Soldi sul tavolo</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Scrivimi una mail interna al responsabile">Mail al responsabile</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Fammi una versione più aggressiva">Più aggressiva</button>
+                <button class="btn-ghost text-[11px] border border-ink-100" data-q="Fammi una versione più prudente">Più prudente</button>
+              </div>
+              <div class="flex gap-2">
+                <input id="p-chat-input" type="text" class="input" placeholder="Scrivi una domanda libera al tuo sparring partner…" />
+                <button id="p-chat-send" class="btn-primary">Invia</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+  </div><!-- /.shell -->
+
+  <!-- ====================================================================
+       INFO MODAL (singleton, popolato dinamicamente)
+       ==================================================================== -->
+  <div class="info-modal-backdrop" id="info-modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="info-modal" id="info-modal">
+      <div class="info-modal-header">
+        <div>
+          <div class="info-modal-eyebrow" id="info-modal-eyebrow">Spiegazione</div>
+          <div class="info-modal-title" id="info-modal-title">Titolo</div>
+        </div>
+        <button class="info-modal-close" id="info-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="info-modal-body" id="info-modal-body">
+        <!-- content injected by JS -->
+      </div>
+    </div>
+  </div>
+
+  <footer class="max-w-[1600px] mx-auto px-6 py-4 text-[11px] text-ink-400">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-3">
+      <div>© 2026 · Bank Dashboard Demo · Prototipo</div>
+      <div>Tutte le metriche sono calcolate dinamicamente dal file sorgente. <span class="font-mono">v1.1</span></div>
+    </div>
+  </footer>
+
+  <!-- ====================================================================
+       DATI + DEFINIZIONI INFO
+       ==================================================================== -->
+  <script src="data.js?v=20260522"></script>
+  <script src="infoDefinitions.js?v=20260518chatfix"></script>
+
+  <!-- ====================================================================
+       LOGICA APPLICATIVA
+       Suddivisa in moduli funzionali:
+        - fmt        : formatting helpers
+        - core       : caricamento dati / aggregazioni "backend"
+        - tab1       : portafoglio gestore
+        - tab2       : cash flow estratto conto
+        - tab3       : suggerimenti + chat agent
+       ==================================================================== -->
+  <script src="app.js?v=20260518chatfix"></script>
+</body>
+</html>
